@@ -48,6 +48,7 @@ packages/desktop/resources/tor/
 node_modules.stale/
 packaging/release/
 release/
+packages/desktop/dist-workbench/
 /apps/
 # Captured profiles and downloaded toolchains: local scratch, never source.
 analysis/cleanprofile/
@@ -59,3 +60,5 @@ analysis/cleanprofile/
 # Deployment staging: release binaries and the live counter are not source.
 packaging/website/downloads/
 packaging/website/downloads.json
+
+packages/desktop/dist-workbench-preview/

@@ -1,6 +1,80 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "workbench.title": "Workbench presets and recovery",
+  "workbench.queue": "Queue new prompts until the current work finishes",
+  "workbench.notify": "Notify me when the agent finishes",
+  "workbench.review": "Show changes after each turn",
+  "workbench.presets":
+    "Save up to 12 named app-settings presets for different projects or workflows. Includes fonts, layout, shortcuts, notifications and permissions. Background images, models, connections, chats and project files are separate. Applying a preset saves a restore point first.",
+  "workbench.name": "Preset name",
+  "workbench.save": "Save preset",
+  "workbench.apply": "Apply",
+  "workbench.delete": "Delete",
+  "workbench.checkpoint": "Save settings restore point",
+  "workbench.restore": "Restore previous settings",
+  "workbench.saved": "Settings saved on this computer.",
+  "workbench.restored": "Settings restored. You can restore again to undo this change.",
+
+  "connection.stop.label": "Stop this request",
+  "connection.stop.pending": "Stopping?",
+  "connection.stop.done": "Stop requested",
+  "connection.stop.error": "Could not stop this request. Check the connection and try again.",
+
+  "connection.requests.savedScope":
+    "Latest request per chat, up to eight chats. Saved locally across restarts, without prompt text. Saved entries describe the last observed state, not current activity.",
+  "connection.requests.saved": "Saved",
+  "connection.requests.clear": "Clear request history",
+  "connection.requests.duration": "Request duration: {{seconds}} seconds",
+
+  "background.title": "Custom background",
+  "background.description":
+    "Choose a PNG, JPG, or WebP up to 20 MB. Images stay on this computer and are resized to 2560 pixels.",
+  "background.choose": "Choose background image",
+  "background.loading": "Preparing your background?",
+  "background.preview": "Preview: your conversation stays readable here.",
+  "background.opacity": "Interface opacity {{value}}%",
+  "background.fit": "Fit",
+  "background.fit.cover": "Fill window",
+  "background.fit.contain": "Fit whole image",
+  "background.fit.auto": "Original size",
+  "background.position": "Position",
+  "background.position.center": "Center",
+  "background.position.top": "Top",
+  "background.position.bottom": "Bottom",
+  "background.position.left": "Left",
+  "background.position.right": "Right",
+  "background.remove": "Remove background",
+  "background.error.type": "Choose a PNG, JPG, or WebP image.",
+  "background.error.size": "Choose an image smaller than 20 MB.",
+  "background.error.read": "Could not read this image, or loading timed out. Try another image.",
+  "background.error.storage": "Could not save this image. Try a smaller image. Your previous background is unchanged.",
+
+  "connection.requests.title": "Recent model requests",
+  "connection.requests.scope":
+    "Latest request per chat, up to eight chats, observed in this window since launch. Previous errors remain visible after recovery. These diagnostics stay in memory until you copy them.",
+  "connection.requests.empty": "No model requests observed yet. Send a message, then return here.",
+  "connection.requests.running": "Request started",
+  "connection.requests.retrying": "Waiting to retry",
+  "connection.requests.failed": "Request failed",
+  "connection.requests.recovered": "Recovered after an error",
+  "connection.requests.completed": "Request completed",
+  "connection.requests.model": "Model: {{model}} · Provider: {{provider}}",
+  "connection.requests.attempt": "Retry attempt: {{attempt}}",
+  "connection.requests.retryAt": "Next retry scheduled: {{time}}",
+  "connection.requests.resetAt": "Provider retry-after time: {{time}}",
+  "connection.requests.resetUnknown": "The provider did not supply a reset time.",
+  "connection.diagnosis.title": "Connection and model access",
+  "connection.diagnosis.quota":
+    "The provider reported a usage limit. Models on the same provider may share an allowance. Check the provider's usage page or use a separately configured provider. Reinstalling does not replenish provider quota. A reset time is unknown unless the provider supplies it.",
+  "connection.diagnosis.rate":
+    "The provider is limiting request frequency. Pause retries and follow its retry-after time if supplied. This does not by itself establish that your account quota is exhausted.",
+  "connection.diagnosis.network":
+    "The connection failed before a reliable answer arrived. Check the selected route and proxy. A connection reset does not prove that your usage allowance is exhausted.",
+  "connection.diagnosis.auth":
+    "The provider rejected authentication. Check the selected provider and reconnect your account or update its API key in provider settings.",
+  "connection.diagnosis.unknown":
+    "A working IP check confirms connectivity only. It does not confirm model availability, authentication, or remaining quota. Keep the exact model error when requesting help.",
   "experiment.voiceCalls": "Voice calls",
   "voice.call": "Call",
   "voice.mute": "Mute",
