@@ -11,7 +11,7 @@ import { HudEditor } from "@/shell/hud-editor"
 import { hudEditing, hudSummary, setHudEditing } from "@/shell/hud-layout"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import { readHistory } from "@/shell/infinite-history"
-import { advancedMode, dictation, setAdvancedMode, setDictation } from "@/shell/infinite-state"
+import { advancedMode, dictation, setAdvancedMode, setAutoRotate, setDictation } from "@/shell/infinite-state"
 
 type Tab = "basic" | "advanced" | "personalization" | "hud"
 
@@ -1009,12 +1009,15 @@ function BasicSection() {
   const [note, setNote] = createSignal<{ ok: boolean; text: string }>()
   const [busy, setBusy] = createSignal(false)
 
+  const [revision, setRevision] = createSignal(1)
   const restore = async () => {
     if (!infinite || busy()) return
     setBusy(true)
     try {
       const options = await infinite.getOptions()
       await infinite.setOptions({ ...options, auto: true, country: "", custom: "", fast: false })
+      setAutoRotate(true)
+      setRevision((value) => value + 1)
       clearBackground()
       setTextColor("")
       setNote({ ok: true, text: "Defaults restored: free proxy list, Auto-rotate on, no background, theme colors." })
@@ -1032,7 +1035,9 @@ function BasicSection() {
         title="Exit country"
         hint="Two letters, like ES or DE, for proxies from that country. Leave empty for any country."
       >
-        <CountryField />
+        <Show when={revision()} keyed>
+          {(_revision) => <CountryField />}
+        </Show>
       </Card>
 
       <Card
@@ -1040,7 +1045,9 @@ function BasicSection() {
         title="Speed"
         hint='Fast mode sends "continue" as soon as the IP changes, without checking it first: about 3 to 4 s instead of about 7 s. If the new IP is already limited, the chat hits the limit again and rotates again.'
       >
-        <FastField />
+        <Show when={revision()} keyed>
+          {(_revision) => <FastField />}
+        </Show>
       </Card>
 
       <Card

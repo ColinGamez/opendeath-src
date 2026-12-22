@@ -66,3 +66,18 @@ test("separate servers cannot overwrite matching session IDs and duration starts
   expect(done[0]).toMatchObject({ startedAt: 100, at: 900, status: "recovered" })
   expect(done[1]).toMatchObject({ serverKey: "b", status: "running" })
 })
+
+test("interrupting a retry clears its timers only on the affected server", () => {
+  const started = requestDiagnostics([], { ...start, serverKey: "a", startedAt: 80 })
+  const waiting = requestDiagnostics(started, { ...retry, serverKey: "a", resetAt: 2000 })
+  const other = requestDiagnostics(waiting, { ...start, serverKey: "b" })
+  const stop: RequestEvent = { type: "interrupted", sessionID: "chat", serverKey: "a", id: "stop", at: 300 }
+  expect(requestDiagnostics(other, { ...stop, at: 150 })).toBe(other)
+  const stopped = requestDiagnostics(other, stop)
+  expect(stopped[0]).toMatchObject({ status: "interrupted", startedAt: 80, messageID: "message" })
+  expect(stopped[0]?.retryAt).toBeUndefined()
+  expect(stopped[0]?.resetAt).toBeUndefined()
+  expect(stopped[1]).toMatchObject({ serverKey: "b", status: "running" })
+  expect(requestDiagnostics(stopped, { ...stop, id: "later", at: 400 })).toBe(stopped)
+  expect(requestDiagnostics(stopped, { ...start, serverKey: "a" })).toBe(stopped)
+})

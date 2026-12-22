@@ -57,7 +57,6 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       Effect.timeoutOrElse({ duration: 30_000, orElse: () => Effect.succeed(false) }),
       Effect.catchCause(() => Effect.succeed(false)),
     )
-    const startService = Effect.asVoid(reconnect)
 
     // Finish reconnecting even when the operation fails or its deadline interrupts it.
     const withSession = (work: Effect.Effect<Result, unknown>) =>
@@ -73,15 +72,6 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
         )
         if (connected) return result
         return { ok: false, message: `${result.message} Could not reconnect to the local service.` }
-      })
-
-    // The service reads its proxy environment only when it starts. Where the proxy URL is already known (WARP,
-    // None) it starts while the network work runs, instead of after it.
-    const withService = (network: () => Promise<Result>) =>
-      Effect.gen(function* () {
-        // The service only ever sees a local address (the door or a bridge), so it starts while the network work runs.
-        const [result] = yield* Effect.all([Effect.tryPromise(network), startService], { concurrency: 2 })
-        return result
       })
 
     // One action at a time: the lock is taken before anything is stopped. Every action also has a ceiling, so a
@@ -122,27 +112,17 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       return guarded(
         `Switching to ${mode}`,
         180_000,
-        Effect.gen(function* () {
-          const previous = getMode()
-          yield* stopService
-          yield* Effect.tryPromise(() => setMode(mode))
-          // Leaving Route64 takes its tunnel down; leaving Mullvad or Windscribe disconnects that client.
-          yield* Effect.tryPromise(() => leaveMode(previous, mode))
-          const result = yield* withService(() => applyMode(mode))
-          // A client without proxy mode carries the traffic in its tunnel; the service has to restart direct behind it,
-          // because it read the proxy environment before that was known.
-          if (result.ok && mode === "WARP" && warpUsesTunnel()) {
-            yield* stopService
-            yield* startService
-          }
-          if (result.ok) return result
-          // A mode whose proxy never came up must not stay saved: the service would talk to a dead port and every
-          // request would fail with ECONNRESET. Put the saved mode back to direct and restart the service on it.
-          yield* Effect.tryPromise(() => setMode("NONE"))
-          yield* stopService
-          yield* startService
-          return result
-        }),
+        // The service reads its environment once. Reconnect after the final mode is known.
+        withSession(
+          Effect.gen(function* () {
+            const previous = getMode()
+            yield* Effect.tryPromise(() => setMode(mode))
+            yield* Effect.tryPromise(() => leaveMode(previous, mode))
+            const result = yield* Effect.tryPromise(() => applyMode(mode))
+            if (!result.ok) yield* Effect.tryPromise(() => setMode("NONE"))
+            return result
+          }),
+        ),
       )
     }
 
@@ -224,8 +204,8 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
           if (!net.ok) return net
           // Same as a manual switch: a tunnel-mode WARP leaves the service direct, and it has to be restarted to see it.
           if (getMode() === "WARP" && warpUsesTunnel()) {
-            yield* stopService
-            yield* startService
+            const restarted = yield* withSession(Effect.succeed(net))
+            if (!restarted.ok) return restarted
           }
           // Every chat that is waiting gets "continue" on this one new IP, in parallel.
           if (sessionID) waitForIp(sessionID)

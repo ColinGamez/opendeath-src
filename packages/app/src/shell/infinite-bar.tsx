@@ -1,10 +1,9 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
+import { batch, createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
+import { createStore, reconcile } from "solid-js/store"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import { persisted } from "@/runtime/persistence/storage"
-import { requestHistorySchema } from "./request-diagnostics"
-import { requestDiagnostics, type RequestDiagnostic } from "./request-diagnostics"
+import { requestDiagnostics, requestHistorySchema, type RequestDiagnostic, type RequestEvent } from "./request-diagnostics"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
 import {
@@ -124,22 +123,34 @@ const writeFlag = (key: string, value: string) => {
 export function InfiniteBar() {
   const platform = usePlatform()
   const global = useGlobal()
-  const [diagnostics, setDiagnostics] = createStore<{ rows: RequestDiagnostic[] }>({ rows: [] })
+  const [diagnostics, setDiagnostics] = createStore<{ rows: (RequestDiagnostic & { key: string })[] }>({ rows: [] })
   const [history, setHistory, , historyReady] = persisted(
     { key: "opendeath.request-history.v1" },
     requestHistorySchema,
     { rows: [] },
   )
   const requests = () =>
-    [
-      ...diagnostics.rows,
-      ...history.rows
-        .filter(
-          (row) =>
-            !diagnostics.rows.some((live) => live.sessionID === row.sessionID && live.serverKey === row.serverKey),
-        )
-        .map((row) => ({ ...row, saved: true })),
-    ].slice(0, 8)
+    history.rows.map(
+      (row) =>
+        diagnostics.rows.find(
+          (live) => live.serverKey === row.serverKey && live.sessionID === row.sessionID && live.id === row.id,
+        ) ?? { ...row, saved: true },
+    )
+  const record = (event: RequestEvent) => {
+    // An older replay must not become actionable just because the window reopened.
+    const rows = [...history.rows]
+    const next = requestDiagnostics(rows, event)
+    if (next === rows) return
+    const row = next[0]
+    if (!row) return
+    const key = JSON.stringify([row.serverKey, row.sessionID, row.messageID])
+    // Keep the Stop control mounted across retry updates for the same message.
+    const live = diagnostics.rows.filter((item) => item.serverKey !== row.serverKey || item.sessionID !== row.sessionID)
+    batch(() => {
+      setDiagnostics("rows", reconcile([{ ...row, key }, ...live].slice(0, 8), { key: "key" }))
+      setHistory("rows", next)
+    })
+  }
   createEffect(() => {
     if (!historyReady()) return
     global.servers.list().forEach((server) => {
@@ -147,6 +158,15 @@ export function InfiniteBar() {
       if (!sdk) return
       onCleanup(
         sdk.event.listen((event) => {
+          if (event.type === "session.execution.interrupted") {
+            return record({
+              type: "interrupted",
+              id: event.id,
+              at: event.created,
+              serverKey: ServerConnection.key(server),
+              sessionID: event.data.sessionID,
+            })
+          }
           if (
             event.type !== "session.step.started" &&
             event.type !== "session.retry.scheduled" &&
@@ -163,7 +183,13 @@ export function InfiniteBar() {
           }
           const update =
             event.type === "session.step.started"
-              ? { ...base, type: "started" as const, model: event.data.model.id, provider: event.data.model.providerID }
+              ? {
+                  ...base,
+                  type: "started" as const,
+                  startedAt: event.data.started,
+                  model: event.data.model.id,
+                  provider: event.data.model.providerID,
+                }
               : event.type === "session.step.ended"
                 ? { ...base, type: "completed" as const }
                 : {
@@ -177,8 +203,7 @@ export function InfiniteBar() {
                       ? { type: "retrying" as const, attempt: event.data.attempt, retryAt: event.data.at }
                       : { type: "failed" as const }),
                   }
-          setDiagnostics("rows", (rows) => requestDiagnostics(rows, update))
-          setHistory("rows", (rows) => requestDiagnostics([...rows], update))
+          record(update)
         }),
       )
     })

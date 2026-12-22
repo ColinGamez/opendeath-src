@@ -33,7 +33,7 @@ const FIXES: Fix[] = [
   },
   {
     title: "Reset limit signed me out",
-    body: "Fixed in 1.0.4: the session is archived, the IP changes, and the session is restored before the app reconnects. If a rotation fails, the session is still put back. Make sure Proxy or WARP works first; Reset needs an IP to move to.",
+    body: "Reset keeps your sign-in file in place and saves a backup before reconnecting. If you are signed out, check that you opened the same app profile. Workbench and the installed app use separate backups. Reconnecting does not guarantee a provider quota reset.",
   },
   {
     title: "Proxy keeps failing",
@@ -141,7 +141,7 @@ export function HelpDialog(props: {
                   {(request) => (
                     <div class="rounded-xl border border-v2-border-border-muted px-4 py-3 text-13-regular break-words">
                       <div class="text-v2-text-text-base">
-                        {request.saved ? language.t("connection.requests.saved") + " ? " : ""}
+                        {request.saved ? language.t("connection.requests.saved") + " · " : ""}
                         {language.t(`connection.requests.${request.status}`)} · {new Date(request.at).toLocaleString()}
                       </div>
                       <div>
@@ -153,7 +153,7 @@ export function HelpDialog(props: {
                       <Show
                         when={
                           request.startedAt !== undefined &&
-                          ["completed", "recovered", "failed"].includes(request.status)
+                          ["completed", "recovered", "failed", "interrupted"].includes(request.status)
                         }
                       >
                         <div>

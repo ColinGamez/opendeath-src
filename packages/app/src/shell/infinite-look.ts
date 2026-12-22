@@ -49,12 +49,16 @@ export const getBackground = () => ({
 })
 
 export function setBackgroundLayout(
-  fit: (typeof backgroundFits)[number],
-  position: (typeof backgroundPositions)[number],
+  change: { fit: (typeof backgroundFits)[number] } | { position: (typeof backgroundPositions)[number] },
 ) {
-  localStorage.setItem(KEY_FIT, fit)
-  localStorage.setItem(KEY_POSITION, position)
+  try {
+    if ("fit" in change) localStorage.setItem(KEY_FIT, change.fit)
+    if ("position" in change) localStorage.setItem(KEY_POSITION, change.position)
+  } catch {
+    return false
+  }
   applyBackground()
+  return true
 }
 
 const clampOpacity = (value: number) => (Number.isFinite(value) ? Math.min(100, Math.max(30, Math.round(value))) : 78)

@@ -23,6 +23,7 @@ export function BackgroundSection() {
     const current = state()
     return current.status === "error" ? current.error : undefined
   }
+  const [layoutError, setLayoutError] = createSignal(false)
   const refresh = () => setLook(getBackground())
   onCleanup(() => {
     setState((current) => transitionBackground(current, { type: "dispose" }))
@@ -30,6 +31,7 @@ export function BackgroundSection() {
   })
   const choose = async (file: File) => {
     if (busy()) return
+    setLayoutError(false)
     const attempt = uuid()
     setState((current) => transitionBackground(current, { type: "choose", attempt }))
     const timeout = new AbortController()
@@ -100,8 +102,10 @@ export function BackgroundSection() {
               value={look.fit}
               onChange={(event) => {
                 const fit = backgroundFits.find((item) => item === event.currentTarget.value)
-                if (fit) setBackgroundLayout(fit, look.position)
+                if (!fit) return
+                setLayoutError(!setBackgroundLayout({ fit }))
                 refresh()
+                event.currentTarget.value = look.fit
               }}
             >
               <For each={backgroundFits}>
@@ -116,8 +120,10 @@ export function BackgroundSection() {
               value={look.position}
               onChange={(event) => {
                 const position = backgroundPositions.find((item) => item === event.currentTarget.value)
-                if (position) setBackgroundLayout(look.fit, position)
+                if (!position) return
+                setLayoutError(!setBackgroundLayout({ position }))
                 refresh()
+                event.currentTarget.value = look.position
               }}
             >
               <For each={backgroundPositions}>
@@ -130,6 +136,7 @@ export function BackgroundSection() {
             class={control}
             disabled={busy()}
             onClick={() => {
+              setLayoutError(false)
               clearBackground()
               refresh()
               setState((current) => transitionBackground(current, { type: "clear" }))
@@ -138,6 +145,9 @@ export function BackgroundSection() {
             {language.t("background.remove")}
           </button>
         </div>
+      </Show>
+      <Show when={layoutError()}>
+        <p role="alert" class="text-v2-state-fg-danger">{language.t("background.error.layout")}</p>
       </Show>
       <Show when={error()}>
         {(message) => (

@@ -5,13 +5,13 @@ export type RequestEvent = {
   id: string
   sessionID: string
   serverKey?: string
-  messageID: string
   at: number
 } & (
-  | { type: "started"; model: string; provider: string }
-  | { type: "retrying"; error: string; attempt: number; retryAt: number; resetAt?: number }
-  | { type: "failed"; error: string; resetAt?: number }
-  | { type: "completed" }
+  | { type: "interrupted" }
+  | { type: "started"; messageID: string; model: string; provider: string; startedAt?: number }
+  | { type: "retrying"; messageID: string; error: string; attempt: number; retryAt: number; resetAt?: number }
+  | { type: "failed"; messageID: string; error: string; resetAt?: number }
+  | { type: "completed"; messageID: string }
 )
 
 export type RequestDiagnostic = {
@@ -28,20 +28,32 @@ export type RequestDiagnostic = {
   attempt?: number
   retryAt?: number
   resetAt?: number
-  status: "running" | "retrying" | "failed" | "recovered" | "completed"
+  status: "running" | "retrying" | "failed" | "recovered" | "completed" | "interrupted"
 }
 
 /** Keep recent outcomes in memory; never let a reconnect replay overwrite newer evidence. */
 export function requestDiagnostics(rows: RequestDiagnostic[], event: RequestEvent): RequestDiagnostic[] {
   const previous = rows.find((row) => row.sessionID === event.sessionID && row.serverKey === event.serverKey)
   if (previous && (previous.id === event.id || previous.at > event.at)) return rows
+  if (event.type === "interrupted") {
+    if (!previous || (previous.status !== "running" && previous.status !== "retrying")) return rows
+    const stopped: RequestDiagnostic = {
+      ...previous,
+      id: event.id,
+      at: event.at,
+      status: "interrupted",
+      retryAt: undefined,
+      resetAt: undefined,
+    }
+    return [stopped, ...rows.filter((row) => row !== previous)]
+  }
   const same = previous?.messageID === event.messageID ? previous : undefined
   const base = {
     ...same,
     id: event.id,
     sessionID: event.sessionID,
     serverKey: event.serverKey,
-    startedAt: same?.startedAt ?? (event.type === "started" ? event.at : undefined),
+    startedAt: same?.startedAt ?? (event.type === "started" ? event.startedAt ?? event.at : undefined),
     messageID: event.messageID,
     at: event.at,
   }
@@ -79,7 +91,7 @@ export const requestHistorySchema = Persistence.struct({
       attempt: Persistence.optional(Schema.Number),
       retryAt: Persistence.optional(Schema.Number),
       resetAt: Persistence.optional(Schema.Number),
-      status: Schema.Literals(["running", "retrying", "failed", "recovered", "completed"]),
+      status: Schema.Literals(["running", "retrying", "failed", "recovered", "completed", "interrupted"]),
     }),
   ),
 })

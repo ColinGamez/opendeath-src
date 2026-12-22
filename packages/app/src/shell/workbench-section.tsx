@@ -61,7 +61,12 @@ export function WorkbenchSection() {
         <button
           class={control}
           type="button"
-          disabled={!ready() || !settings.ready() || !form.name.trim() || saved.presets.length >= 12}
+          disabled={
+            !ready() ||
+            !settings.ready() ||
+            !form.name.trim() ||
+            (saved.presets.length >= 12 && !saved.presets.some((item) => item.name === form.name.trim()))
+          }
           onClick={() => {
             setSaved("presets", [
               ...saved.presets.filter((item) => item.name !== form.name.trim()),

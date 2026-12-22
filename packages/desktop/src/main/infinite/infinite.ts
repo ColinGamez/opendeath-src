@@ -1,7 +1,7 @@
 import { app } from "electron"
 import { execFile, spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { constants, existsSync, readFileSync } from "node:fs"
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { connect as tcp, createServer, type Socket } from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -766,8 +766,21 @@ async function newWarpRegistration(): Promise<Connected> {
 // --- session ------------------------------------------------------------------------------------------------------
 
 const dataDir = () => path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "opencode")
-const backupDir = () =>
-  path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "state"), "opencode-infinite", "backup", "auth")
+const backupDir = () => {
+  // A preview must never restore or prune the installed profile's sign-in.
+  const root = process.env.OPENCODE_DESKTOP_TEST_ROOT
+  const state = root ? path.join(root, "state") : process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "state")
+  return path.join(state, "opencode-infinite", "backup", "auth")
+}
+
+async function backups() {
+  const entries = await readdir(backupDir(), { withFileTypes: true })
+  return entries
+    .filter((entry) => entry.isDirectory() && /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/.test(entry.name))
+    .map((entry) => entry.name)
+    .filter((name) => existsSync(path.join(backupDir(), name, "auth.json")))
+    .sort()
+}
 
 /** Keep the live file in place so interruption cannot sign the user out. Returns false when there was none. */
 export async function archiveAuth() {
@@ -775,12 +788,17 @@ export async function archiveAuth() {
   if (!(await stat(file).catch(() => undefined))) return false
   const dir = path.join(backupDir(), new Date().toISOString().replace(/[:.]/g, "-"))
   await mkdir(dir, { recursive: true })
-  const copy = path.join(dir, "auth.json")
-  await copyFile(file, copy)
-  const [a, b] = await Promise.all([readFile(file), readFile(copy)])
-  if (!a.equals(b)) throw new Error("The auth.json backup does not match the original.")
+  const copy = path.join(dir, "auth.tmp")
+  try {
+    await copyFile(file, copy)
+    const [a, b] = await Promise.all([readFile(file), readFile(copy)])
+    if (!a.equals(b)) throw new Error("The auth.json backup does not match the original.")
+    await rename(copy, path.join(dir, "auth.json"))
+  } finally {
+    await rm(copy, { force: true })
+  }
   // The copies hold API keys in plain text: keep only the newest few.
-  const old = (await readdir(backupDir())).sort().slice(0, -KEEP_BACKUPS)
+  const old = (await backups()).slice(0, -KEEP_BACKUPS)
   await Promise.all(old.map((name) => rm(path.join(backupDir(), name), { recursive: true, force: true })))
   return true
 }
@@ -789,10 +807,10 @@ export async function archiveAuth() {
 export async function restoreSession(): Promise<Result> {
   const target = path.join(dataDir(), "auth.json")
   if (await stat(target).catch(() => undefined)) return { ok: false, message: "A session already exists; nothing restored." }
-  const newest = (await readdir(backupDir()).catch(() => [] as string[])).sort().at(-1)
+  const newest = (await backups().catch(() => [] as string[])).at(-1)
   if (!newest) return { ok: false, message: "No session backup found." }
   await mkdir(dataDir(), { recursive: true })
-  await copyFile(path.join(backupDir(), newest, "auth.json"), target)
+  await copyFile(path.join(backupDir(), newest, "auth.json"), target, constants.COPYFILE_EXCL)
   return { ok: true, message: `Session restored from ${newest}.` }
 }
 
