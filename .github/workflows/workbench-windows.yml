@@ -1,0 +1,70 @@
+name: Workbench Windows preview
+on:
+  push:
+    branches: [session-recovery]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      OPENCODE_CHANNEL: dev
+      OPENCODE_TARGET: windows-x64
+      NODE_OPTIONS: --max-old-space-size=6144
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Check Workbench behavior
+        working-directory: packages/app
+        run: bun test --conditions=solid --isolate --preload ../ui/test/solid-jsx.ts --preload ./happydom.ts ./src/shell/request-diagnostics.test.ts ./src/shell/request-stop-machine.test.ts ./src/shell/background-machine.test.ts ./src/shell/connection-error.test.ts ./src/shell/infinite-doctor.test.ts
+      - name: Build bundled engine
+        working-directory: packages/cli
+        env:
+          OPENCODE_TARGET: windows-x64-baseline
+          BUN_COMPILE_RELEASE: bun-v1.4.4
+          GH_TOKEN: ${{ github.token }}
+        run: bun run script/build.ts
+      - name: Build Workbench
+        working-directory: packages/desktop
+        run: |
+          if (!(Test-Path '../cli/dist/cli-windows-x64-baseline/bin/opencode.exe')) { throw 'Local engine missing' }
+          bun run build
+      - name: Package unpacked Windows preview
+        working-directory: packages/desktop
+        run: bun run pack
+      - name: Verify preview and bundled engine
+        run: |
+          $app = 'dist/desktop/app'
+          foreach ($file in 'opendeath Dev.exe','resources/app.asar','resources/opencode-cli.exe','resources/opencode-cli.version') {
+            if ((Get-Item -LiteralPath "$app/$file" -ErrorAction Stop).Length -eq 0) { throw "Empty $file" }
+          }
+          $engine = (Get-FileHash 'packages/cli/dist/cli-windows-x64-baseline/bin/opencode.exe').Hash
+          if ((Get-FileHash "$app/resources/opencode-cli.exe").Hash -ne $engine) { throw 'Wrong bundled engine' }
+          $version = Get-Content "$app/resources/opencode-cli.version" -Raw
+          if ((& "$app/resources/opencode-cli.exe" --version) -ne $version.Trim()) { throw 'Engine version mismatch' }
+          Set-Content "$app/Workbench-build.txt" "Source $env:GITHUB_SHA, engine $version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDeath-Workbench-Windows-x64-${{ github.run_number }}
+          path: dist/desktop/app/
+          retention-days: 3
+          if-no-files-found: error
+          include-hidden-files: true
