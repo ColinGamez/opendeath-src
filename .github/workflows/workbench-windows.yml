@@ -59,7 +59,11 @@ jobs:
           $engine = (Get-FileHash 'packages/cli/dist/cli-windows-x64-baseline/bin/opencode.exe').Hash
           if ((Get-FileHash "$app/resources/opencode-cli.exe").Hash -ne $engine) { throw 'Wrong bundled engine' }
           $version = Get-Content "$app/resources/opencode-cli.version" -Raw
-          if ((& "$app/resources/opencode-cli.exe" --version) -ne $version.Trim()) { throw 'Engine version mismatch' }
+          $env:ENGINE_OUTPUT = (& "$app/resources/opencode-cli.exe" --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled CLI failed to start' }
+          $env:EXPECTED_VERSION = $version.Trim()
+          bun -e 'import { parseCliVersion } from "./packages/desktop/src/main/service/cli-version.ts"; const actual = parseCliVersion(Bun.env.ENGINE_OUTPUT); console.log("Bundled engine", actual, "expected", Bun.env.EXPECTED_VERSION); if (actual !== Bun.env.EXPECTED_VERSION) throw new Error("Engine version mismatch")'
+          if ($LASTEXITCODE -ne 0) { throw 'Engine verification failed' }
           Set-Content "$app/Workbench-build.txt" "Source $env:GITHUB_SHA, engine $version"
       - uses: actions/upload-artifact@v4
         with:
