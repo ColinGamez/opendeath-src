@@ -12,7 +12,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Check repository
+        run: bun run check
+      - name: Check app types
+        if: ${{ !cancelled() }}
+        working-directory: packages/app
+        run: bun run typecheck:tsc
+      - name: Check desktop types
+        if: ${{ !cancelled() }}
+        working-directory: packages/desktop
+        run: bun run typecheck:tsc
   preview:
+    if: ${{ !contains(github.event.head_commit.message, '[checks only]') }}
     runs-on: windows-2022
     timeout-minutes: 60
     env:
