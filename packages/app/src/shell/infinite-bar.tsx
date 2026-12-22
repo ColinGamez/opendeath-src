@@ -103,25 +103,33 @@ export function InfiniteBar() {
   const [result, setResult] = createSignal<Result | undefined>()
   const [dragging, setDragging] = createSignal<HudItem>()
 
+  // A slow status read must not overwrite a later action, even after busy clears.
+  let revision = 0
   onMount(() => {
     initLook()
-    void infinite?.getMode().then((current) => {
-      setMode(current)
-      setSelected(current)
-    })
-    void infinite?.getOptions().then((options) => setAuto(options.auto))
-    void infinite?.checkIp().then(setResult)
-    // The doctor (panel, first run or watchdog) changed the connection: show the new mode and IP.
+    if (!infinite) return
+    const failure = (error: unknown) => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
     const refresh = () => {
-      void infinite?.getMode().then((current) => {
+      if (busy()) return
+      const read = ++revision
+      void infinite.getMode().then((current) => {
+        if (read !== revision) return
         setMode(current)
         setSelected(current)
+      }).catch((error) => {
+        if (read === revision) setResult(failure(error))
       })
-      void infinite?.checkIp().then(setResult)
+      void infinite.checkIp().catch(failure).then((checked) => {
+        if (read === revision) setResult(checked)
+      })
     }
+    refresh()
+    void infinite.getOptions().then((options) => setAuto(options.auto)).catch((error) => {
+      if (!busy()) setResult(failure(error))
+    })
     window.addEventListener("infinite-connection", refresh)
     // First run: set the connection up on its own and show what was found. Never again after that.
-    if (infinite && readFlag(SETUP_KEY) !== "1") {
+    if (readFlag(SETUP_KEY) !== "1") {
       writeFlag(SETUP_KEY, "1")
       dialog.show(() => <ConnectionDialog autostart />)
     }
@@ -130,8 +138,9 @@ export function InfiniteBar() {
     let lastHeal = 0
     const timer = setInterval(() => {
       if (busy()) return
-      void infinite?.checkIp().then((checked) => {
-        if (busy()) return
+      const read = ++revision
+      void infinite.checkIp().then((checked) => {
+        if (read !== revision) return
         setResult(checked)
         if (checked.ok || mode() === "NONE" || Date.now() - lastHeal < 120_000) return
         lastHeal = Date.now()
@@ -141,9 +150,12 @@ export function InfiniteBar() {
           setSelected(outcome.mode)
           return { ok: outcome.ok, message: outcome.message, ip: outcome.ip }
         })
+      }).catch((error) => {
+        if (read === revision) setResult(failure(error))
       })
     }, 20_000)
     onCleanup(() => {
+      revision++
       clearInterval(timer)
       window.removeEventListener("infinite-connection", refresh)
     })
@@ -157,6 +169,7 @@ export function InfiniteBar() {
   // Every action is single-flight, and the service restart behind it can take a while.
   const run = async (label: string, work: () => Promise<Result>) => {
     if (busy()) return
+    revision++
     setBusy(true)
     setResult({ ok: true, message: label })
     try {
@@ -208,6 +221,7 @@ export function InfiniteBar() {
     setSelected("AUTO")
     const warp = await infinite!.toolPlan("WARP")
     if (warp.installed) {
+      revision++
       setBusy(true)
       setResult({ ok: true, message: "Auto: trying WARP…" })
       try {
@@ -340,7 +354,7 @@ export function InfiniteBar() {
         type="button"
         class={button}
         disabled={busy() || hudEditing()}
-        title="Archives the session and renews the IP."
+        title="Backs up sign-in and renews the connection. Provider limits may still apply."
         onClick={() => void run("Resetting limit…", () => infinite!.resetLimit())}
       >
         Reset limit

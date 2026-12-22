@@ -52,10 +52,28 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       Effect.timeoutOrElse({ duration: 15_000, orElse: () => Effect.void }),
       Effect.catch(() => Effect.void),
     )
-    const startService = Effect.asVoid(background.reconnect).pipe(
-      Effect.timeoutOrElse({ duration: 30_000, orElse: () => Effect.void }),
-      Effect.catch(() => Effect.void),
+    const reconnect = background.reconnect.pipe(
+      Effect.as(true),
+      Effect.timeoutOrElse({ duration: 30_000, orElse: () => Effect.succeed(false) }),
+      Effect.catchCause(() => Effect.succeed(false)),
     )
+    const startService = Effect.asVoid(reconnect)
+
+    // Finish reconnecting even when the operation fails or its deadline interrupts it.
+    const withSession = (work: Effect.Effect<Result, unknown>) =>
+      Effect.gen(function* () {
+        let connected = false
+        const result = yield* stopService.pipe(
+          Effect.andThen(work),
+          Effect.ensuring(
+            Effect.gen(function* () {
+              connected = yield* reconnect
+            }),
+          ),
+        )
+        if (connected) return result
+        return { ok: false, message: `${result.message} Could not reconnect to the local service.` }
+      })
 
     // The service reads its proxy environment only when it starts. Where the proxy URL is already known (WARP,
     // None) it starts while the network work runs, instead of after it.
@@ -128,44 +146,30 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       )
     }
 
-    // "Reset limit": archive the session, renew the IP, put the session back. A failed rotation must never leave the
-    // user signed out, which is what made this button feel broken: the archive happened, the restore never did.
     const resetFlow = () => {
-      // A click wins over a running hunt, exactly like a mode change.
       cancelHunt()
       return guarded(
         "Resetting the session",
         300_000,
-        Effect.gen(function* () {
-          yield* stopService
-          const archived = yield* Effect.tryPromise(archiveAuth)
-          const net = yield* Effect.tryPromise(rotateOnly)
-          // Put the session back either way, before the service starts again, so the app is never left signed out.
-          const back = archived ? yield* Effect.tryPromise(restoreSession) : { ok: false, message: "No session found." }
-          yield* startService
-          const kept = archived ? (back.ok ? "Signed in again." : back.message) : "No session was archived."
-          return {
-            ...net,
-            message: net.ok
-              ? `Session reset on ${net.ip ?? "a new IP"}. ${kept}`
-              : `No new IP: ${net.message}. ${kept} Try Proxy, or open Help.`,
-          }
-        }),
+        withSession(
+          Effect.gen(function* () {
+            const archived = yield* Effect.tryPromise(archiveAuth)
+            const net = yield* Effect.tryPromise(rotateOnly)
+            const kept = archived ? "Sign-in preserved." : "No session was archived."
+            return {
+              ...net,
+              message: net.ok
+                ? `Connection renewed on ${net.ip ?? "a new IP"}. ${kept} Provider limits may still apply.`
+                : `No new IP: ${net.message}. ${kept}`,
+            }
+          }),
+        ),
       )
     }
 
     const restoreFlow = () => {
       cancelHunt()
-      return guarded(
-        "Restoring the session",
-        90_000,
-        Effect.gen(function* () {
-          yield* stopService
-          const result = yield* Effect.tryPromise(restoreSession)
-          yield* startService
-          return result
-        }),
-      )
+      return guarded("Restoring the session", 90_000, withSession(Effect.tryPromise(restoreSession)))
     }
 
     const MODE_LABEL = {

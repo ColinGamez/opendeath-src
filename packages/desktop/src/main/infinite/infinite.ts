@@ -1,7 +1,7 @@
 import { app } from "electron"
 import { execFile, spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { copyFile, mkdir, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { connect as tcp, createServer, type Socket } from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -769,7 +769,7 @@ const dataDir = () => path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedi
 const backupDir = () =>
   path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "state"), "opencode-infinite", "backup", "auth")
 
-/** Copy auth.json to the private backup folder, verify it, then remove it. Returns false when there was none. */
+/** Keep the live file in place so interruption cannot sign the user out. Returns false when there was none. */
 export async function archiveAuth() {
   const file = path.join(dataDir(), "auth.json")
   if (!(await stat(file).catch(() => undefined))) return false
@@ -778,8 +778,7 @@ export async function archiveAuth() {
   const copy = path.join(dir, "auth.json")
   await copyFile(file, copy)
   const [a, b] = await Promise.all([readFile(file), readFile(copy)])
-  if (!a.equals(b)) throw new Error("The auth.json backup does not match; it was not removed.")
-  await unlink(file)
+  if (!a.equals(b)) throw new Error("The auth.json backup does not match the original.")
   // The copies hold API keys in plain text: keep only the newest few.
   const old = (await readdir(backupDir())).sort().slice(0, -KEEP_BACKUPS)
   await Promise.all(old.map((name) => rm(path.join(backupDir(), name), { recursive: true, force: true })))
@@ -1535,7 +1534,10 @@ export function startWatch(rotateNow: (sessionID: string) => void, swapNow: () =
     const auth = url && SidecarCredentials.authorization(sidecar, url)
     if (!url) return sleep(1000)
     const res = await fetch(url, { headers: auth ? { Authorization: auth } : {} })
-    if (!res.body) return
+    if (!res.ok || !res.body || res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") {
+      await res.body?.cancel()
+      return
+    }
     // opendeath: the event stream is up, so the service is ready. A chat left waiting by the previous run gets its
     // rotation now, once, without waiting for the next limit error.
     if (!resumed) {
@@ -1547,7 +1549,7 @@ export function startWatch(rotateNow: (sessionID: string) => void, swapNow: () =
     let buffer = ""
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
       buffer += decoder.decode(chunk, { stream: true })
-      const blocks = buffer.split("\n\n")
+      const blocks = buffer.split(/\r?\n\r?\n/)
       buffer = blocks.pop() ?? ""
       for (const block of blocks) {
         if (limitRetry(block)) swap()
