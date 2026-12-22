@@ -7,7 +7,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { settingsSchema, useSettings } from "@/settings/model"
 
 const presetsSchema = Persistence.struct({
-  presets: Schema.Array(Persistence.struct({ name: Schema.String, settings: settingsSchema })),
+  presets: Persistence.array(Persistence.struct({ name: Schema.String, settings: settingsSchema })),
   restorePoint: Persistence.optional(settingsSchema),
 })
 
@@ -27,6 +27,7 @@ export function WorkbenchSection() {
       <label class="flex items-center gap-2">
         <input
           type="checkbox"
+          disabled={!settings.ready()}
           checked={settings.general.followUpBehavior() === "queue"}
           onChange={(event) => settings.general.setFollowUpBehavior(event.currentTarget.checked ? "queue" : "steer")}
         />
@@ -35,6 +36,7 @@ export function WorkbenchSection() {
       <label class="flex items-center gap-2">
         <input
           type="checkbox"
+          disabled={!settings.ready()}
           checked={settings.notifications.agent()}
           onChange={(event) => settings.notifications.setAgent(event.currentTarget.checked)}
         />
@@ -43,6 +45,7 @@ export function WorkbenchSection() {
       <label class="flex items-center gap-2">
         <input
           type="checkbox"
+          disabled={!settings.ready()}
           checked={settings.general.showTurnDiffs()}
           onChange={(event) => settings.general.setShowTurnDiffs(event.currentTarget.checked)}
         />

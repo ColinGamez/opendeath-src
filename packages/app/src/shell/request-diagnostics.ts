@@ -3,6 +3,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 
 export type RequestEvent = {
   id: string
+  seq?: number
   sessionID: string
   serverKey?: string
   at: number
@@ -16,6 +17,7 @@ export type RequestEvent = {
 
 export type RequestDiagnostic = {
   id: string
+  seq?: number
   sessionID: string
   serverKey?: string
   messageID: string
@@ -34,12 +36,20 @@ export type RequestDiagnostic = {
 /** Keep recent outcomes in memory; never let a reconnect replay overwrite newer evidence. */
 export function requestDiagnostics(rows: RequestDiagnostic[], event: RequestEvent): RequestDiagnostic[] {
   const previous = rows.find((row) => row.sessionID === event.sessionID && row.serverKey === event.serverKey)
-  if (previous && (previous.id === event.id || previous.at > event.at)) return rows
+  if (previous) {
+    if (previous.id === event.id) return rows
+    // Session sequence remains ordered when timestamps tie or the system clock moves back.
+    const stale = previous.seq !== undefined && event.seq !== undefined
+      ? previous.seq >= event.seq
+      : previous.at > event.at
+    if (stale) return rows
+  }
   if (event.type === "interrupted") {
     if (!previous || (previous.status !== "running" && previous.status !== "retrying")) return rows
     const stopped: RequestDiagnostic = {
       ...previous,
       id: event.id,
+      seq: event.seq,
       at: event.at,
       status: "interrupted",
       retryAt: undefined,
@@ -51,6 +61,7 @@ export function requestDiagnostics(rows: RequestDiagnostic[], event: RequestEven
   const base = {
     ...same,
     id: event.id,
+    seq: event.seq,
     sessionID: event.sessionID,
     serverKey: event.serverKey,
     startedAt: same?.startedAt ?? (event.type === "started" ? event.startedAt ?? event.at : undefined),
@@ -77,9 +88,10 @@ export function requestDiagnostics(rows: RequestDiagnostic[], event: RequestEven
 }
 
 export const requestHistorySchema = Persistence.struct({
-  rows: Schema.Array(
+  rows: Persistence.array(
     Persistence.struct({
       id: Schema.String,
+      seq: Persistence.optional(Schema.Number),
       sessionID: Schema.String,
       serverKey: Persistence.optional(Schema.String),
       messageID: Schema.String,

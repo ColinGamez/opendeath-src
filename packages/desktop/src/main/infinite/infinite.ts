@@ -17,7 +17,8 @@ export type Result = { ok: boolean; message: string; ip?: string }
 
 const WARP_PORT = 40000
 const WARP_PROXY = `http://127.0.0.1:${WARP_PORT}`
-const SOCKS_HTTP = 18119
+// Resolve at call time because configureApplication selects the profile after imports.
+const socksPort = () => (process.env.OPENCODE_DESKTOP_TEST_ROOT ? 18129 : 18119)
 type SocksTarget = { host: string; port: number; user?: string; pass?: string }
 const KEEP_BACKUPS = 5
 // Exit IPs remembered as already used; a proxy list shorter than this simply starts over once it is exhausted.
@@ -323,7 +324,7 @@ function upstream() {
   if (mode === "WARP") return warpTunnel ? undefined : WARP_PROXY
 
   if (mode === "PROXY") return proxy
-  if (mode === "SOCKS") return `http://127.0.0.1:${SOCKS_HTTP}`
+  if (mode === "SOCKS") return `http://127.0.0.1:${socksPort()}`
 }
 
 // Set when the proxy of the saved mode refuses connections at service start. Pointing the service at it anyway makes
@@ -345,7 +346,7 @@ function reachable(url: string) {
   })
 }
 
-const GATE_PORT = 18120
+const gatePort = () => (process.env.OPENCODE_DESKTOP_TEST_ROOT ? 18130 : 18120)
 const GATE_WAIT_MS = 75_000
 const gates = new Set<number>()
 // Tunnels the door already handed to WARP. A WARP re-registration does not close them: they hang without an answer
@@ -430,8 +431,8 @@ function withProxyAuth(head: Buffer, url: URL) {
 export function proxyEnv(): Record<string, string> {
   // WARP and Proxy go through the door, which follows the current target: a new IP or proxy needs no restart.
   const gated = getMode() === "WARP" || getMode() === "PROXY"
-  if (gated) proxyGate(GATE_PORT, upstream)
-  const url = gated ? `http://127.0.0.1:${GATE_PORT}` : upstream()
+  if (gated) proxyGate(gatePort(), upstream)
+  const url = gated ? `http://127.0.0.1:${gatePort()}` : upstream()
   if (!url || proxyDead) return {}
   const skip = "127.0.0.1,localhost,::1"
   return { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url, NO_PROXY: skip, no_proxy: skip }
@@ -999,7 +1000,7 @@ export async function prepareMode() {
   // Warming the pool in the background makes the first rotation instant instead of a full scan.
   if (getMode() === "PROXY") void refillPool()
   // The SOCKS bridge serves a stored entry, so it has to be listening before the service starts.
-  if (getMode() === "SOCKS") startBridge(SOCKS_HTTP, () => parseSocks(load().socksCurrent ?? ""))
+  if (getMode() === "SOCKS") startBridge(socksPort(), () => parseSocks(load().socksCurrent ?? ""))
   proxyDead = false
   const url = upstream()
   if (!url || (await reachable(url))) return
@@ -1048,13 +1049,13 @@ async function rotateSocks(): Promise<Result> {
   const current = load().socksCurrent
   const rest = pool.filter((entry) => formatSocks(entry) !== current)
   const order = (rest.length ? rest : pool).sort(() => Math.random() - 0.5)
-  startBridge(SOCKS_HTTP, () => parseSocks(load().socksCurrent ?? ""))
+  startBridge(socksPort(), () => parseSocks(load().socksCurrent ?? ""))
   for (const entry of order.slice(0, 20)) {
     load().socksCurrent = formatSocks(entry)
-    const ip = await socksTrace(SOCKS_HTTP)
+    const ip = await socksTrace(socksPort())
     // A server that hands out an IP this run already used is no better than the one it replaces.
     if (!ip || isBurned(ip)) continue
-    dropTunnels(SOCKS_HTTP)
+    dropTunnels(socksPort())
     await save()
     return { ok: true, ip, message: `SOCKS5 ${entry.host}:${entry.port}` }
   }
@@ -1146,7 +1147,7 @@ async function remember(result: Result) {
 export async function checkIp(): Promise<Result> {
   const mode = getMode()
   // The SOCKS bridge is what the service talks to, so it must exist even before a rotation picked an entry.
-  if (mode === "SOCKS") startBridge(SOCKS_HTTP, () => parseSocks(load().socksCurrent ?? ""))
+  if (mode === "SOCKS") startBridge(socksPort(), () => parseSocks(load().socksCurrent ?? ""))
   const url = upstream()
   // A proxy mode without a proxy would answer with the real IP; that is not what OpenCode uses.
   if (mode === "PROXY" && !url) return { ok: false, message: "connecting…" }

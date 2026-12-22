@@ -397,7 +397,7 @@ function ProxySection() {
       if ((await infinite.getMode()) !== "PROXY")
         return setNote({ ok: true, text: count ? `Saved ${kept}. Used when you pick Proxy.` : "Saved. Proxy uses the free list." })
       setNote({ ok: true, text: "Testing the proxies…" })
-      const applied = await infinite.setMode("PROXY")
+      const applied = await infinite.setMode("PROXY").finally(() => window.dispatchEvent(new Event("infinite-connection")))
       setNote({ ok: applied.ok, text: applied.ok ? `Active. ${applied.message}` : applied.message })
     } catch (error) {
       setNote({ ok: false, text: error instanceof Error ? error.message : String(error) })
@@ -558,7 +558,7 @@ function SocksSection() {
       setText(saved.socks)
       const count = saved.socks ? saved.socks.split("\n").length : 0
       if ((await infinite.getMode()) === "SOCKS") {
-        const applied = await infinite.setMode("SOCKS")
+        const applied = await infinite.setMode("SOCKS").finally(() => window.dispatchEvent(new Event("infinite-connection")))
         return setNote(applied.ok ? `Active. ${applied.message}` : applied.message)
       }
       setNote(count ? `Saved ${count} ${count === 1 ? "server" : "servers"}. Used when you pick SOCKS5.` : "Cleared.")

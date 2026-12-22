@@ -57,6 +57,12 @@ jobs:
       - name: Check Workbench behavior
         working-directory: packages/app
         run: bun test --conditions=solid --isolate --preload ../ui/test/solid-jsx.ts --preload ./happydom.ts ./src/shell/request-diagnostics.test.ts ./src/shell/request-stop-machine.test.ts ./src/shell/background-machine.test.ts ./src/shell/connection-error.test.ts ./src/shell/infinite-doctor.test.ts
+      - name: Verify profile discovery
+        working-directory: packages/util
+        run: bun test ./src/opendeath-control.test.ts
+      - name: Exercise desktop startup and reconnects
+        working-directory: packages/desktop
+        run: bun test --timeout 30000 ./src/main/service/shell-env.test.ts ./src/main/service/cli-version.test.ts ./src/main/service/background-service-machine.test.ts ./src/main/infinite/control.test.ts
       - name: Build bundled engine
         working-directory: packages/cli
         env:

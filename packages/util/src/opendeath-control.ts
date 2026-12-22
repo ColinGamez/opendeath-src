@@ -53,6 +53,7 @@ export function controlDirectories(input?: {
 }): string[] {
   const platform = input?.platform ?? process.platform
   const env = input?.env ?? process.env
+  if (env.OPENCODE_DESKTOP_TEST_ROOT) return [join(env.OPENCODE_DESKTOP_TEST_ROOT, "desktop")]
   const home = input?.home ?? homedir()
   let root: string
   if (platform === "win32") root = env.APPDATA || join(home, "AppData", "Roaming")

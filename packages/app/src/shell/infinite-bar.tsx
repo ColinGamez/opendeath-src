@@ -14,7 +14,7 @@ import {
   setJailbreak,
 } from "@/shell/infinite-state"
 import { initLook } from "@/shell/infinite-look"
-import { deckDensity } from "@/shell/ui-prefs"
+import { deckDensity, statusBand } from "@/shell/ui-prefs"
 import { SettingsDialog } from "@/shell/settings-dialog"
 import { addHistory } from "@/shell/infinite-history"
 import { ConnectionDialog } from "@/shell/connection-dialog"
@@ -162,6 +162,7 @@ export function InfiniteBar() {
             return record({
               type: "interrupted",
               id: event.id,
+              seq: event.durable.seq,
               at: event.created,
               serverKey: ServerConnection.key(server),
               sessionID: event.data.sessionID,
@@ -176,6 +177,7 @@ export function InfiniteBar() {
             return
           const base = {
             id: event.id,
+            seq: event.durable.seq,
             serverKey: ServerConnection.key(server),
             sessionID: event.data.sessionID,
             messageID: event.data.assistantMessageID,
@@ -249,8 +251,10 @@ export function InfiniteBar() {
     // Keeps the dot honest between clicks, and heals a dead connection: a mode other than Direct whose proxy stopped
     // answering is repaired (at most every two minutes), so the chats keep working without anyone clicking.
     let lastHeal = 0
+    let checking = false
     const timer = setInterval(() => {
-      if (busy()) return
+      if (busy() || checking) return
+      checking = true
       const read = ++revision
       void infinite.checkIp().then((checked) => {
         if (read !== revision) return
@@ -265,6 +269,8 @@ export function InfiniteBar() {
         })
       }).catch((error) => {
         if (read === revision) setResult(failure(error))
+      }).finally(() => {
+        checking = false
       })
     }, 20_000)
     onCleanup(() => {
@@ -297,7 +303,7 @@ export function InfiniteBar() {
   // Switches the connection and remembers it in the history. The mode only changes when the switch worked.
   const apply = (next: Mode, label: string) =>
     run(`Switching to ${label}…`, async () => {
-      const applied = await infinite!.setMode(next)
+      const applied = await infinite!.setMode(next).finally(() => window.dispatchEvent(new Event("infinite-connection")))
       addHistory({ mode: next, ok: applied.ok, ip: applied.ip })
       if (applied.ok) setMode(next)
       else {
@@ -338,7 +344,7 @@ export function InfiniteBar() {
       setBusy(true)
       setResult({ ok: true, message: "Auto: trying WARP…" })
       try {
-        const applied = await infinite!.setMode("WARP")
+        const applied = await infinite!.setMode("WARP").finally(() => window.dispatchEvent(new Event("infinite-connection")))
         addHistory({ mode: "WARP", ok: applied.ok, ip: applied.ip })
         if (applied.ok) {
           setMode("WARP")
@@ -566,7 +572,7 @@ export function InfiniteBar() {
     const item = dragging()
     setDragging(undefined)
     if (!item || item === target) return
-    moveItem(item, visibleItems().indexOf(target), true)
+    moveItem(item, hudLayout().order.indexOf(target))
   }
 
   return (
@@ -576,6 +582,9 @@ export function InfiniteBar() {
         class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 text-12-regular bg-v2-background-bg-deep border-b border-v2-border-border-muted text-v2-text-text-muted"
         classList={{ "py-1": deckDensity() === "compact", "py-2": deckDensity() !== "compact" }}
       >
+        <Show when={!statusBand() && isHidden("settings") && !hudEditing()}>
+          <button type="button" class={button} onClick={() => setHudEditing(true)}>Edit HUD</button>
+        </Show>
         <Show when={hudEditing()} fallback={<For each={visibleItems()}>{(item) => slots[item]()}</For>}>
           <div class="flex w-full flex-wrap items-center gap-1.5">
             <span class="pe-1 text-[10px] uppercase tracking-[0.22em] text-v2-text-text-faint">HUD editor</span>

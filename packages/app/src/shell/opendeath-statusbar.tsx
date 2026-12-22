@@ -30,23 +30,31 @@ export function OpendeathStatusbar() {
   const [online, setOnline] = createSignal<boolean>()
 
   onMount(() => {
-    let alive = true
-    const read = async () => {
+    let revision = 0
+    const refresh = () => {
       if (!infinite) return
-      const current = await infinite.getMode()
-      const checked = await infinite.checkIp()
-      if (!alive) return
-      setMode(current)
-      setIp(checked.ip)
-      setOnline(checked.ok)
+      const read = ++revision
+      void Promise.all([infinite.getMode(), infinite.checkIp()]).then(
+        ([current, checked]) => {
+          if (read !== revision) return
+          setMode(current)
+          setIp(checked.ip)
+          setOnline(checked.ok)
+        },
+        () => {
+          if (read !== revision) return
+          setMode("Unknown")
+          setIp(undefined)
+          setOnline(false)
+        },
+      )
     }
-    void read()
-    const refresh = () => void read()
+    refresh()
     window.addEventListener("infinite-connection", refresh)
     // The IP is the thing that changes under a rotation, so it is polled while the deck is idle too.
     const timer = setInterval(refresh, 20_000)
     onCleanup(() => {
-      alive = false
+      revision++
       clearInterval(timer)
       window.removeEventListener("infinite-connection", refresh)
     })

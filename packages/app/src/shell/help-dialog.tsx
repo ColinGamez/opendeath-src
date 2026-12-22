@@ -99,9 +99,18 @@ export function HelpDialog(props: {
       `OpenDeath ${props.version ?? ""}`.trim(),
       `Platform: ${navigator.userAgent}`,
       `Mode: ${mode() || "unknown"}`,
-      `Last message: ${props.message || "none"}`,
-      ...(props.requests ?? []).map((request) => JSON.stringify(request)),
-      `Logs: %APPDATA%\\dev.opendeath.desktop\\logs (Windows), ~/.local/share/opencode (Linux)`,
+      `Last issue: ${props.message ? connectionError(props.message) : "none"}`,
+      ...(props.requests ?? []).map((request) =>
+        JSON.stringify({
+          status: request.status,
+          at: request.at,
+          startedAt: request.startedAt,
+          attempt: request.attempt,
+          retryAt: request.retryAt,
+          resetAt: request.resetAt,
+          issue: request.error ? connectionError(request.error) : undefined,
+        }),
+      ),
     ].join("\n")
 
   return (

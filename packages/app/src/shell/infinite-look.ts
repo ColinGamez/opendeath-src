@@ -64,7 +64,6 @@ export function setBackgroundLayout(
 const clampOpacity = (value: number) => (Number.isFinite(value) ? Math.min(100, Math.max(30, Math.round(value))) : 78)
 
 let observer: MutationObserver | undefined
-let flowing = false
 let lastDrift = -1
 // Share of each surface that stays over the background picture; 100 without a picture.
 let surfaceAlpha = 100
@@ -289,13 +288,6 @@ function restoreLook() {
 // when the user asks for less motion.
 function tickRainbow() {
   const root = document.documentElement
-  if (root.dataset.theme !== "rainbow") {
-    if (!flowing) return
-    flowing = false
-    restoreLook()
-    return
-  }
-  flowing = true
   const dark = root.dataset.colorScheme === "dark"
   const drift = Math.floor(Date.now() / 500) % 360
   if (drift === lastDrift) return
@@ -317,11 +309,16 @@ function tickRainbow() {
 /** Starts both effects once; the theme machine changes data-theme / data-color-scheme and the style element on every switch. */
 export function initLook() {
   if (observer) return
-  applyBackground()
-  paintText(getTextColor() || undefined)
-  applyPaint()
-  observer = new MutationObserver(() => applyBackground())
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-color-scheme"] })
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  setInterval(tickRainbow, 90)
+  const root = document.documentElement
+  let timer: ReturnType<typeof setInterval> | undefined
+  const sync = () => {
+    clearInterval(timer)
+    restoreLook()
+    if (root.dataset.theme !== "rainbow" || root.dataset.motion !== "full") return
+    tickRainbow()
+    timer = setInterval(tickRainbow, 500)
+  }
+  observer = new MutationObserver(sync)
+  observer.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-color-scheme", "data-motion"] })
+  sync()
 }

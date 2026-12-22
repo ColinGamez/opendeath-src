@@ -81,3 +81,11 @@ test("interrupting a retry clears its timers only on the affected server", () =>
   expect(requestDiagnostics(stopped, { ...stop, id: "later", at: 400 })).toBe(stopped)
   expect(requestDiagnostics(stopped, { ...start, serverKey: "a" })).toBe(stopped)
 })
+
+test("session sequence wins over equal timestamps and clock corrections", () => {
+  const running = requestDiagnostics([], { ...start, seq: 10 })
+  const stopped = requestDiagnostics(running, { ...base, id: "stop", type: "interrupted", seq: 12, at: 90 })
+  expect(stopped[0]?.status).toBe("interrupted")
+  expect(requestDiagnostics(stopped, { ...retry, seq: 11, at: 90 })).toBe(stopped)
+  expect(requestDiagnostics(stopped, { ...start, seq: 10 })).toBe(stopped)
+})

@@ -26,7 +26,7 @@ export function RequestStop(props: { request: RequestDiagnostic }) {
         { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) },
       )
       .then(
-        () => setState((current) => transitionRequestStop(current, "success")),
+        (result) => setState((current) => transitionRequestStop(current, result)),
         () => setState((current) => transitionRequestStop(current, "failure")),
       )
   }

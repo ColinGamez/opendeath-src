@@ -45,7 +45,7 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       const cli = yield* desktopCli.resolve
       yield* Effect.tryPromise(async () => {
         const client = await import("@opencode/client/service")
-        await client.Service.stop({ file: registrationFile() ?? customChannelFile(cli.version) })
+        await client.Service.stop({ file: registrationFile() ?? customChannelFile(cli.version), pty: "handoff" })
       })
     }).pipe(
       // A service that will not stop must not hold the action lock for the rest of the session.

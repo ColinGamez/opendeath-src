@@ -108,3 +108,24 @@ export const loadShellEnv = Effect.fn("ShellEnv.load")(function* (shell: string)
 
   return null
 })
+
+// Workbench has already selected a profile by the time the login shell is read.
+export function applyShellEnvironment(env: NodeJS.ProcessEnv, shell: Record<string, string> | null) {
+  if (!env.OPENCODE_DESKTOP_TEST_ROOT && env.OPENCODE_TEST_ONBOARDING !== "1") {
+    if (!shell?.XDG_STATE_HOME) delete env.XDG_STATE_HOME
+    Object.assign(env, shell)
+    return
+  }
+  const protectedKeys = new Set([
+    "XDG_STATE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "OPENCODE_DB",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_DESKTOP_TEST_ROOT",
+  ])
+  for (const [key, value] of Object.entries(shell ?? {})) {
+    if (!protectedKeys.has(key)) env[key] = value
+  }
+}

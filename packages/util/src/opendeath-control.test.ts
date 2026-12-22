@@ -17,6 +17,11 @@ async function directory() {
 }
 
 describe("opendeath control discovery", () => {
+  test("Workbench commands only discover their own desktop", () => {
+    const env = { APPDATA: "installed", OPENCODE_DESKTOP_TEST_ROOT: "preview" } as NodeJS.ProcessEnv
+    expect(controlFiles({ platform: "win32", env })).toEqual([join("preview", "desktop", "infinite-control.json")])
+  })
+
   test("builds one record path per app identity", () => {
     const files = controlFiles({ platform: "linux", env: { XDG_CONFIG_HOME: "/home/x/.config" } as NodeJS.ProcessEnv, home: "/home/x" })
     expect(files).toHaveLength(3)
