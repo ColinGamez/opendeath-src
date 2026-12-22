@@ -1,5 +1,7 @@
 import { batch, createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { useCurrentRoute } from "@/shell/state/layout"
+import { connectionError, limitResetStatus } from "./connection-error"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import { persisted } from "@/runtime/persistence/storage"
@@ -123,6 +125,7 @@ const writeFlag = (key: string, value: string) => {
 export function InfiniteBar() {
   const platform = usePlatform()
   const global = useGlobal()
+  const currentRoute = useCurrentRoute()
   const [diagnostics, setDiagnostics] = createStore<{ rows: (RequestDiagnostic & { key: string })[] }>({ rows: [] })
   const [history, setHistory, , historyReady] = persisted(
     { key: "opendeath.request-history.v1" },
@@ -299,6 +302,34 @@ export function InfiniteBar() {
       setBusy(false)
     }
   }
+
+  const resetLimit = () =>
+    run("Reset limit…", async () => {
+      const route = currentRoute()
+      const result = await infinite!.resetLimit()
+      if (!result.ok || route.type !== "session") return result
+      const data = global.serverCtx(route.server)?.data
+      const session = data?.session.list().find((item) => item.id === route.sessionId)
+      if (!data || !session) return result
+      const usage = data.location.usage
+      usage.invalidate(session.location)
+      const synced = await usage.sync(session.location).then(
+        () => true,
+        (error: unknown) => error instanceof Error ? error.message : String(error),
+      )
+      if (synced !== true) {
+        const message = connectionError(synced) === "network"
+          ? "Reset limit: the usage connection dropped. Check your route and retry. No prompt was resent."
+          : "Reset limit: the local service is ready, but usage could not be refreshed."
+        return { ok: false, message }
+      }
+      const request = requests().find((item) => item.serverKey === route.server && item.sessionID === route.sessionId)
+      const wait = request && (request.status === "retrying" || request.status === "failed")
+        ? limitResetStatus(request.error, request.resetAt, Date.now())
+        : undefined
+      if (wait) return { ok: false, message: wait }
+      return { ok: true, message: "Reset limit: usage refreshed. Provider limits still apply." }
+    })
 
   // Switches the connection and remembers it in the history. The mode only changes when the switch worked.
   const apply = (next: Mode, label: string) =>
@@ -486,8 +517,8 @@ export function InfiniteBar() {
         type="button"
         class={button}
         disabled={busy() || hudEditing()}
-        title="Backs up sign-in and renews the connection. Provider limits may still apply."
-        onClick={() => void run("Resetting limit…", () => infinite!.resetLimit())}
+        title="Check the local service and refresh usage without interrupting active chats."
+        onClick={() => void resetLimit()}
       >
         Reset limit
       </button>

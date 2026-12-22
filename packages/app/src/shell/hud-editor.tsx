@@ -21,7 +21,7 @@ const LABELS: Record<HudItem, { title: string; hint: string }> = {
   fix: { title: "Fix connection", hint: "Tests what works here and puts the best route in place." },
   status: { title: "Status", hint: "Opens the connection panel." },
   help: { title: "Help", hint: "Shows the current error and the fixes that apply to it." },
-  resetLimit: { title: "Reset limit", hint: "Archives the session and renews the IP." },
+  resetLimit: { title: "Reset limit", hint: "Check the local service and refresh usage for the active chat." },
   rotateNow: { title: "New IP now", hint: "Rotates the exit IP without touching the session." },
   jailbreak: { title: "Jailbreak", hint: "Sends prompts through the hidden agent." },
   autoRotate: { title: "Auto-rotate", hint: "Rotates automatically when a limit or a drop shows up." },

@@ -335,7 +335,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("reset", {
-      description: "Renew the IP and restore the session (the desktop's Reset limit)",
+      description: "Reset limit: check the local service without interrupting active chats",
       params: {
         json: Flag.Boolean("json").pipe(Flag.withDescription("Output as JSON"), Flag.withDefault(false)),
       },

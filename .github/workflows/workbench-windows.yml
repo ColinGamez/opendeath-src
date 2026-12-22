@@ -104,6 +104,8 @@ jobs:
           $env:OPENCODE_DISABLE_MODELS_FETCH = '1'
           $env:WORKBENCH_FILE = Join-Path $root 'state/opencode/service.json'
           $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 28894)
+          New-Item -ItemType Directory -Force -Path (Join-Path $root 'desktop') | Out-Null
+          Set-Content (Join-Path $root 'desktop/infinite.json') '{"mode":"NONE","auto":false}'
           $listener.Start()
           try {
             $exe = (Resolve-Path '../../dist/desktop/app/opendeath Dev.exe').Path
@@ -116,6 +118,8 @@ jobs:
             }
             bun -e 'import { Service } from "@opencode/client/service"; const file = Bun.env.WORKBENCH_FILE; const deadline = Date.now() + 45000; let endpoint; while (!endpoint && Date.now() < deadline) { endpoint = await Service.discover({ file }); if (!endpoint) await Bun.sleep(300) } if (!endpoint) throw new Error("Workbench did not become ready"); const url = new URL(endpoint.url); if (url.hostname !== "127.0.0.1" || url.port !== "28896") throw new Error("Unexpected Workbench address"); console.log("Workbench is ready on", url.origin)'
             if ($LASTEXITCODE -ne 0) { throw 'Workbench failed its service health check' }
+            bun run script/verify-reset.ts
+            if ($LASTEXITCODE -ne 0) { throw 'Workbench failed the reset check' }
           } finally {
             $listener.Stop()
             if ($preview -and !$preview.HasExited) { $preview.Kill($true) }

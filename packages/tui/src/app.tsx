@@ -1098,7 +1098,7 @@ function App() {
         slash: { name: "reset", aliases: ["reset-limit"] },
         run: async () => {
           dialog.clear()
-          toast.show({ variant: "info", message: "Renewing the IP and restoring the session…", duration: 330_000 })
+          toast.show({ variant: "info", message: "Reset limit: checking the local service…", duration: 330_000 })
           await callControl<Result>("/reset", { method: "POST", timeoutMs: 330_000 })
             .then((result) =>
               toast.show({

@@ -33,7 +33,7 @@ const FIXES: Fix[] = [
   },
   {
     title: "Reset limit signed me out",
-    body: "Reset keeps your sign-in file in place and saves a backup before reconnecting. If you are signed out, check that you opened the same app profile. Workbench and the installed app use separate backups. Reconnecting does not guarantee a provider quota reset.",
+    body: "Reset limit checks the local service and backs up your sign-in without switching routes. If you are signed out, check that you opened the same app profile. Workbench and the installed app use separate backups. Reconnecting does not guarantee a provider quota reset.",
   },
   {
     title: "Proxy keeps failing",

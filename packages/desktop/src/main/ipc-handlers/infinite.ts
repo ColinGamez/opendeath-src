@@ -126,26 +126,25 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       )
     }
 
-    const resetFlow = () => {
-      cancelHunt()
-      return guarded(
-        "Resetting the session",
-        300_000,
-        withSession(
-          Effect.gen(function* () {
-            const archived = yield* Effect.tryPromise(archiveAuth)
-            const net = yield* Effect.tryPromise(rotateOnly)
-            const kept = archived ? "Sign-in preserved." : "No session was archived."
-            return {
-              ...net,
-              message: net.ok
-                ? `Connection renewed on ${net.ip ?? "a new IP"}. ${kept} Provider limits may still apply.`
-                : `No new IP: ${net.message}. ${kept}`,
-            }
-          }),
-        ),
+    // A healthy service owns active streams. Stopping it here resets their sockets.
+    // Revalidate the existing service without changing the user's selected route.
+    const resetFlow = () =>
+      guarded(
+        "Reset limit",
+        45_000,
+        Effect.gen(function* () {
+          const cli = yield* desktopCli.resolve
+          const current = yield* Effect.tryPromise(async () => {
+            const client = await import("@opencode/client/service")
+            return client.Service.discover({ file: registrationFile() ?? customChannelFile(cli.version) })
+          })
+          if (!current && !(yield* reconnect))
+            return { ok: false, message: "Reset limit failed. The local service did not reconnect." }
+          yield* Effect.tryPromise(archiveAuth)
+          autoStatus("")
+          return { ok: true, message: "Reset limit: local service ready. Provider limits still apply." }
+        }),
       )
-    }
 
     const restoreFlow = () => {
       cancelHunt()
