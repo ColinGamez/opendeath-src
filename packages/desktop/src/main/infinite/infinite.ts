@@ -91,7 +91,8 @@ function load(): Saved {
     // Sync on purpose: the first background-service spawn needs the mode before any IPC call arrives.
     const raw = JSON.parse(readFileSync(settings(), "utf8"))
     saved = {
-      mode: MODES.includes(raw.mode) ? raw.mode : "WARP",
+      // Direct is a valid saved selection but never a fallback in the rotation list.
+      mode: raw.mode === "NONE" || MODES.includes(raw.mode) ? raw.mode : "WARP",
       proxy: raw.proxy,
       socksCurrent: typeof raw.socksCurrent === "string" ? raw.socksCurrent : undefined,
       custom: typeof raw.custom === "string" ? raw.custom : undefined,
@@ -1187,7 +1188,7 @@ export function lock() {
   return () => void (locked = false)
 }
 
-/** Rotate the network only; unlike "Reset limit" the session (auth.json) stays untouched. */
+/** Rotate the network without touching the sign-in file. */
 export async function rotateOnly(): Promise<Result> {
   const mode = await rotatableMode()
   // Auto is on but nothing rotatable could be brought up (no WARP, proxy list unreachable).
