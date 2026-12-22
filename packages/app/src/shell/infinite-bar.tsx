@@ -313,12 +313,12 @@ export function InfiniteBar() {
       if (!data || !session) return result
       const usage = data.location.usage
       usage.invalidate(session.location)
-      const synced = await usage.sync(session.location).then(
-        () => true,
+      const failure = await usage.sync(session.location).then(
+        () => undefined,
         (error: unknown) => error instanceof Error ? error.message : String(error),
       )
-      if (synced !== true) {
-        const message = connectionError(synced) === "network"
+      if (failure !== undefined) {
+        const message = connectionError(failure) === "network"
           ? "Reset limit: the usage connection dropped. Check your route and retry. No prompt was resent."
           : "Reset limit: the local service is ready, but usage could not be refreshed."
         return { ok: false, message }
