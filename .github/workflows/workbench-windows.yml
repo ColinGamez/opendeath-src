@@ -93,6 +93,33 @@ jobs:
           bun -e 'import { parseCliVersion } from "./packages/desktop/src/main/service/cli-version.ts"; const actual = parseCliVersion(Bun.env.ENGINE_OUTPUT); console.log("Bundled engine", actual, "expected", Bun.env.EXPECTED_VERSION); if (actual !== Bun.env.EXPECTED_VERSION) throw new Error("Engine version mismatch")'
           if ($LASTEXITCODE -ne 0) { throw 'Engine verification failed' }
           Set-Content "$app/Workbench-build.txt" "Source $env:GITHUB_SHA, engine $version"
+      - name: Start the packaged Workbench with port 28894 occupied
+        working-directory: packages/desktop
+        timeout-minutes: 3
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "workbench-smoke"
+          $env:OPENCODE_DESKTOP_TEST_ROOT = $root
+          $env:OPENCODE_CONFIG_DIR = Join-Path $root 'config/opencode'
+          $env:OPENCODE_DB = Join-Path $root 'opencode.db'
+          $env:OPENCODE_DISABLE_MODELS_FETCH = '1'
+          $env:WORKBENCH_FILE = Join-Path $root 'state/opencode/service.json'
+          $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 28894)
+          $listener.Start()
+          try {
+            $exe = (Resolve-Path '../../dist/desktop/app/opendeath Dev.exe').Path
+            $preview = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+            $deadline = [DateTime]::UtcNow.AddSeconds(100)
+            while (!(Test-Path $env:WORKBENCH_FILE)) {
+              if ($preview.HasExited) { throw "Preview exited with code $($preview.ExitCode)" }
+              if ([DateTime]::UtcNow -gt $deadline) { throw 'Workbench did not register its service' }
+              Start-Sleep -Milliseconds 500
+            }
+            bun -e 'import { Service } from "@opencode/client/service"; const file = Bun.env.WORKBENCH_FILE; const deadline = Date.now() + 45000; let endpoint; while (!endpoint && Date.now() < deadline) { endpoint = await Service.discover({ file }); if (!endpoint) await Bun.sleep(300) } if (!endpoint) throw new Error("Workbench did not become ready"); const url = new URL(endpoint.url); if (url.hostname !== "127.0.0.1" || url.port !== "28896") throw new Error("Unexpected Workbench address"); console.log("Workbench is ready on", url.origin)'
+            if ($LASTEXITCODE -ne 0) { throw 'Workbench failed its service health check' }
+          } finally {
+            $listener.Stop()
+            if ($preview -and !$preview.HasExited) { $preview.Kill($true) }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: OpenDeath-Workbench-Windows-x64-${{ github.run_number }}

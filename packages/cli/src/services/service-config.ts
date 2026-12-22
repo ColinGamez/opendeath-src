@@ -44,6 +44,9 @@ export function filename(channel = OPENCODE_CHANNEL) {
 }
 
 export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platform) {
+  // Workbench owns a separate registration and database, even alongside a running desktop.
+  // All contenders for this profile must still agree on a fixed port.
+  if (channel === "dev" && process.env.OPENCODE_DESKTOP_TEST_ROOT) return 28896
   const port = channelPort(channel)
   // Windows hands out 0xC000-0xFFFF for outgoing connections, Hyper-V and WinNAT reserve blocks of that range at boot,
   // and WSL mirrored networking reserves a 4096-port block that usually covers 44620-48715. A reserved port fails as in
